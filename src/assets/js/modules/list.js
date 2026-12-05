@@ -14,7 +14,7 @@ import { galleryHtml, wireGallery } from './gallery.js';
 import { state } from './state.js';
 import { hasListingLevelFilters, listingMatchesActiveFilters, isLandListing } from './matches.js';
 import { track, communityParams } from './analytics.js';
-import { costsHtml } from './costs.js';
+import { costsHtml, handleCostsUnlockClick } from './costs.js';
 
 /** Callback passed from main.js for list-item clicks. */
 let onListItemClick = () => {};
@@ -355,7 +355,10 @@ export function showDetail(community) {
       // "Log in to unlock" in the costs-and-rules section — its own event,
       // so it isn't counted as a plain community-page click.
       if (e.target.closest('.detail-costs-cta')) {
-        track('costs_unlock_click', communityParams(c));
+        // Inline test (?unlock=inline) opens the login over the map and
+        // cancels the navigation; otherwise the link goes to www.
+        const inline = handleCostsUnlockClick(e, c);
+        track('costs_unlock_click', { ...communityParams(c), unlock_mode: inline ? 'inline' : 'page' });
         return;
       }
       // Anchors only — the "View Homes for Sale" scroll control is a
