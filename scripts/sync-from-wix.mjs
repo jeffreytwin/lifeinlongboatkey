@@ -214,6 +214,43 @@ console.log('Fetching items from Wix collection', WIX_COLLECTION_ID, '...');
 const all = await fetchAll(WIX_COLLECTION_ID);
 console.log('Fetched', all.length, 'items.');
 
+// --- costs-and-rules facts join (optional) ---
+//
+// The Wix collection "Building Facts (shown to everyone)" (ID BuildingFacts)
+// holds the four facts the details panel may show without a login: monthly
+// fee, pets, flood zone and year built, one row per community keyed by the
+// page slug in its `title` field. Each match is written to the community as
+//   facts: { fee, pets, flood, built, asOf, sourceNote }
+// The members-only collection (BuildingFactsMembers) is deliberately never
+// read here: this app is public, so locked details must not ship in it.
+// If the fetch fails (collection missing, key lacks access) the facts already
+// in communities.json are left as they are.
+const FACTS_COLLECTION = process.env.WIX_FACTS_COLLECTION_ID || 'BuildingFacts';
+/** @type {Map<string, object>|null} null = fetch failed, keep existing facts */
+let factsBySlug = null;
+try {
+  const rows = await fetchAll(FACTS_COLLECTION);
+  factsBySlug = new Map();
+  for (const row of rows) {
+    const slug = String(field(row, 'title') || '').trim();
+    const fee = field(row, 'fee');
+    if (!slug || !fee) continue;
+    const facts = {
+      fee,
+      pets: field(row, 'pets'),
+      flood: field(row, 'flood'),
+      built: field(row, 'built'),
+      asOf: field(row, 'asOf'),
+      sourceNote: field(row, 'sourceNote'),
+    };
+    for (const k of Object.keys(facts)) if (!facts[k]) delete facts[k];
+    factsBySlug.set(slug, facts);
+  }
+  console.log('Fetched', factsBySlug.size, 'costs-and-rules fact rows from', FACTS_COLLECTION);
+} catch (err) {
+  console.warn(`Could not read ${FACTS_COLLECTION}; keeping existing facts.`, err?.message || err);
+}
+
 // --- listings join (optional) ---
 //
 // If WIX_LISTINGS_COLLECTION_ID is set, query that collection and
@@ -573,6 +610,14 @@ for (const raw of all) {
   }
   Object.assign(c, updates);
   if (c.youtubeUrl === null) delete c.youtubeUrl;
+  // Costs-and-rules facts — keyed by the last segment of the page URL. A
+  // community with no row loses its facts; a failed fetch changes nothing.
+  if (factsBySlug) {
+    const slug = String(c.pageUrl || '').split('/').filter(Boolean).pop() || '';
+    const facts = factsBySlug.get(slug);
+    if (facts) c.facts = facts;
+    else delete c.facts;
+  }
   // Re-derive zone from current lat — Wix doesn't own coords, but lat
   // could be stale if a previous run wrote one.
   c.location = zoneFromLat(c.lat) || c.location;

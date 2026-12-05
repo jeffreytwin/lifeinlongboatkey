@@ -120,6 +120,16 @@ Each record in `src/data/communities.json` looks like:
 }
 ```
 
+### `facts` (costs and rules)
+
+Optional per-community block, written by `scripts/sync-from-wix.mjs` from the Wix collection "Building Facts (shown to everyone)" (ID `BuildingFacts`, keyed by page slug in its `title` field):
+
+```json
+"facts": { "fee": "$1,367 – $1,633", "pets": "Not allowed", "flood": "AE", "built": "1974 – 1979", "asOf": "Nov 30, 2026", "sourceNote": "Source: 10 MLS listings, ..." }
+```
+
+When present, the details panel renders a **Costs and rules** section below the amenities and description (`src/assets/js/modules/costs.js`): the four facts above as tiles, then six locked row labels behind a "Log in to unlock" button. The button opens `/neighborhood-homes-for-sale/<slug>?fs=1&fsOpen=1` on www, where the Wix login popup and the unlocked rows live. This app is public and cannot see who is logged in, so the locked details (Wix collection `BuildingFactsMembers`) must **never** be synced into `communities.json`. A community without `facts` renders no section. Edit facts in the Wix CMS, not in the JSON.
+
 ### `coordSource` values
 - `placed` — individual coordinate from the user-supplied table (all 77 condos).
 - `polygon` — centroid computed from a real polygon in `neighborhoods.geojson` (30 neighborhoods).

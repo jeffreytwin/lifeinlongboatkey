@@ -23,6 +23,7 @@ that host).
 | `community_view` | `community_name`, `community_type`, `island_zone`, `select_source` | The visitor opens a community — `select_source` is `pin`, `polygon`, `preview_card` (mobile two-tap card), `list`, or `deep_link` (a "See It On The Map" arrival). History back/forward restores and the community embed's automatic panel-open do **not** fire it. |
 | `listing_click` | community params + `listing_price` | Click-through from a listing card to the home's page on www — the money event. |
 | `community_page_click` | community params | "View Community Page" CTA in the details panel. |
+| `costs_unlock_click` | community params | "Log in to unlock" in the details panel's Costs and rules section — click-through to the community's page on www, where the login and the locked details live. Not counted as `community_page_click`. |
 | `poster_click` | `poster_target` | Mobile embed poster tap ("Find your home in …"). |
 
 ### Filters / "stuck" signals

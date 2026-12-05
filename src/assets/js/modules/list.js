@@ -14,6 +14,7 @@ import { galleryHtml, wireGallery } from './gallery.js';
 import { state } from './state.js';
 import { hasListingLevelFilters, listingMatchesActiveFilters, isLandListing } from './matches.js';
 import { track, communityParams } from './analytics.js';
+import { costsHtml } from './costs.js';
 
 /** Callback passed from main.js for list-item clicks. */
 let onListItemClick = () => {};
@@ -351,6 +352,12 @@ export function showDetail(community) {
         });
         return;
       }
+      // "Log in to unlock" in the costs-and-rules section — its own event,
+      // so it isn't counted as a plain community-page click.
+      if (e.target.closest('.detail-costs-cta')) {
+        track('costs_unlock_click', communityParams(c));
+        return;
+      }
       // Anchors only — the "View Homes for Sale" scroll control is a
       // <button class="detail-link"> and shouldn't count as an exit.
       if (e.target.closest('a.detail-link')) {
@@ -438,6 +445,7 @@ export function showDetail(community) {
       ${amenitiesHtml ? `<div class="detail-amenities">${amenitiesHtml}</div>` : ''}
       ${community.shortDescription ? `<p class="detail-desc">${escapeHtml(community.shortDescription)}</p>` : ''}
       ${classChips ? `<div class="detail-chips">${classChips}</div>` : ''}
+      ${costsHtml(community)}
       ${(() => {
         const mapSrc = staticMapUrl(community);
         if (!mapSrc) return '';
