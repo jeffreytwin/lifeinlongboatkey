@@ -52,10 +52,17 @@ const FRAME_H = 296;
 // Used once the visitor moves on from the popup (for example to the email
 // sign-up form, which is taller): the frame grows and can scroll.
 const FRAME_H_TALL = 560;
-// Desktop browsers give a framed page a scrollbar that takes up layout width.
-// The frame is made this much wider and the extra is clipped away, so the
-// page still lays out at 320 and can scroll without a visible bar.
-const SCROLLBAR_ALLOWANCE = 18;
+// The main site pins a phone bar to the bottom of every mobile page, and it
+// shows in the frame until the popup covers it. The frame is made this much
+// taller than the window and the extra is clipped away, so the bar is never
+// seen.
+const FRAME_CROP = 56;
+// How long the framed page waits before it opens the popup (its ?delay), and
+// how long the popup then takes to draw. The loading cover stays up for both.
+const POPUP_DELAY = 500;
+const POPUP_DRAW = 700;
+// The cover never stays longer than this, whatever the framed page reports.
+const COVER_MAX = 8000;
 
 /** Members-only facts by community slug; null until a login is confirmed.
  *  Held in memory only. */
@@ -63,6 +70,26 @@ let memberFacts = null;
 let silentCheckStarted = false;
 let overlayEl = null;
 let listening = false;
+let coverTimer = null;
+let scrollbarW = null;
+
+/** Width a scrollbar takes up in this browser: about 15 px on Windows, 0 on
+ *  phones and wherever scrollbars float over the page. The framed page always
+ *  has a scrollbar, so the frame is made this much wider and the extra is
+ *  clipped away; the page then lays out at exactly 320. (A fixed allowance
+ *  pushed the popup off centre on phones, where the scrollbar takes no room.
+ *  Telling the frame not to scroll does not help: the main site still sets
+ *  the room aside.) */
+function scrollbarWidth() {
+  if (scrollbarW === null) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;top:-999px;width:100px;height:100px;overflow:scroll';
+    document.body.appendChild(probe);
+    scrollbarW = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+  }
+  return scrollbarW;
+}
 
 /** Inline unlock is a test: on with ?unlock=inline, off with ?unlock=page. */
 function inlineUnlockOn() {
@@ -94,6 +121,7 @@ function unlockFrameUrl(slug, silent) {
   const p = new URLSearchParams({ showMobileView: 'true', fs: '1' });
   if (slug) p.set('slug', slug);
   if (silent) p.set('silent', '1');
+  else p.set('delay', String(POPUP_DELAY));
   return `${UNLOCK_PAGE}?${p.toString()}`;
 }
 
@@ -189,9 +217,18 @@ function ensureMessageListener() {
         });
       }
     }
+    // The framed page is up and the visitor is not logged in: its popup opens
+    // shortly, so the loading cover can come off once it has had time to draw.
+    if (!d.loggedIn && d.source === 'ready' && overlayEl &&
+        e.source === overlayEl.querySelector('iframe').contentWindow) {
+      scheduleCoverOff(POPUP_DELAY + POPUP_DRAW);
+    }
     // The popup inside the frame closed without a login. The visitor may have
     // moved on to the sign-up form, so keep the window and give it room.
-    if (!d.loggedIn && d.source === 'popup-closed' && overlayEl) sizeLoginWindow(FRAME_H_TALL);
+    if (!d.loggedIn && d.source === 'popup-closed' && overlayEl) {
+      sizeLoginWindow(FRAME_H_TALL);
+      scheduleCoverOff(0);
+    }
     removeSilentFrame();
   });
 }
@@ -246,15 +283,32 @@ function openLoginWindow(community) {
       <div class="costs-login-frame">
         <iframe title="Log in to unlock"
                 src="${escapeHtml(unlockFrameUrl(communitySlug(community), false))}"></iframe>
+        <div class="costs-login-loading" role="status">
+          <span class="costs-login-spinner" aria-hidden="true"></span>
+          <span>Opening log in&hellip;</span>
+        </div>
       </div>
     </div>`;
   sizeLoginWindow(FRAME_H);
+  scheduleCoverOff(COVER_MAX);
   overlayEl.addEventListener('click', (e) => {
     if (e.target === overlayEl || e.target.closest('.costs-login-close')) closeLoginWindow();
   });
   document.addEventListener('keydown', onOverlayKey);
   document.body.appendChild(overlayEl);
   overlayEl.querySelector('.costs-login-close').focus();
+}
+
+/** Take the loading cover off the login window after `ms`. A later call
+ *  replaces an earlier one. */
+function scheduleCoverOff(ms) {
+  clearTimeout(coverTimer);
+  coverTimer = setTimeout(() => {
+    const cover = overlayEl?.querySelector('.costs-login-loading');
+    if (!cover) return;
+    cover.classList.add('is-off');
+    setTimeout(() => cover.remove(), 250);
+  }, ms);
 }
 
 /** Size the login window: the framed page is laid out at 320 px wide and
@@ -270,13 +324,18 @@ function sizeLoginWindow(frameH) {
   box.style.width = `${w}px`;
   frame.style.width = `${w}px`;
   frame.style.height = `${h}px`;
-  iframe.style.width = `${FRAME_W + SCROLLBAR_ALLOWANCE}px`;
-  iframe.style.height = `${frameH}px`;
-  iframe.style.transform = `scale(${scale.toFixed(4)})`;
+  iframe.style.width = `${FRAME_W + scrollbarWidth()}px`;
+  const tall = frameH > FRAME_H;
+  // The popup sits in the middle of the frame, so the small window crops the
+  // frame evenly top and bottom. The tall window shows a form that starts at
+  // the top, so only the bottom is cropped.
+  iframe.style.height = `${frameH + (tall ? FRAME_CROP : FRAME_CROP * 2)}px`;
+  iframe.style.transform = `scale(${scale.toFixed(4)})${tall ? '' : ` translateY(-${FRAME_CROP}px)`}`;
 }
 
 function closeLoginWindow() {
   if (!overlayEl) return;
+  clearTimeout(coverTimer);
   overlayEl.remove();
   overlayEl = null;
   document.removeEventListener('keydown', onOverlayKey);
