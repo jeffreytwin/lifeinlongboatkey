@@ -28,7 +28,8 @@
  *    the inline window off for the tab (?unlock=inline turns it back on).
  *
  * Once unlocked, the section shows the first two rows and a "Read more"
- * button for the rest.
+ * button for the rest. The community the visitor logged in from opens in
+ * full straight away.
  */
 
 import { escapeHtml } from './utils.js';
@@ -334,6 +335,9 @@ function unlockRows(facts) {
   memberFacts = facts;
   rememberUnlocked(true);
   const wasOpen = !!overlayEl;
+  // Just logged in from the login window: show that community's rows in full
+  // rather than behind "Read more".
+  if (wasOpen && overlaySlug) expanded.add(overlaySlug);
   closeLoginWindow();
   refreshOpenSection();
   if (firstTime && state.selectedCommunity) {
@@ -478,7 +482,7 @@ function showCover() {
     const cover = document.createElement('div');
     cover.className = 'costs-login-loading';
     cover.setAttribute('role', 'status');
-    cover.innerHTML = '<span class="costs-login-spinner" aria-hidden="true"></span><span>Opening log in&hellip;</span>';
+    cover.innerHTML = '<span class="costs-login-spinner" aria-hidden="true"></span><span>One moment&hellip;</span>';
     frame.appendChild(cover);
   }
   scheduleCoverOff(COVER_MAX);
