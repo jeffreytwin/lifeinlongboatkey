@@ -199,7 +199,9 @@ export function costsHtml(c) {
   const open = expanded.has(slug);
 
   const tiles = [
-    ['Monthly condo fee', f.fee],
+    // Neighborhoods have a yearly, monthly or no association fee rather than a
+    // condo fee; their fee text says the period.
+    [c.type === 'neighborhood' ? 'Association fee' : 'Monthly condo fee', f.fee],
     ['Pets', f.pets],
     ['Flood zone', f.flood],
     ['Year built', f.built],
