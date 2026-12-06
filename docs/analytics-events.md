@@ -25,6 +25,7 @@ that host).
 | `community_page_click` | community params | "View Community Page" CTA in the details panel. |
 | `costs_unlock_click` | community params | "Log in to unlock" in the details panel's Costs and rules section — click-through to the community's page on www, where the login and the locked details live. Not counted as `community_page_click`. Carries `unlock_mode`: `page` (navigates to www) or `inline` (opens the login window over the map; `?unlock=inline` test). |
 | `costs_unlocked` | community params + `unlock_source` | Inline test only: the locked rows filled in on the map. `unlock_source` is `login_window` (the visitor just logged in) or `already_logged_in` (a returning member, found by the silent check). Fires once per page load. |
+| `costs_read_more` | community params | Inline test only: "Read more" under the unlocked rows (the first two rows show; this opens the other four). "Show less" does not fire. |
 | `poster_click` | `poster_target` | Mobile embed poster tap ("Find your home in …"). |
 
 ### Filters / "stuck" signals

@@ -14,7 +14,7 @@ import { galleryHtml, wireGallery } from './gallery.js';
 import { state } from './state.js';
 import { hasListingLevelFilters, listingMatchesActiveFilters, isLandListing } from './matches.js';
 import { track, communityParams } from './analytics.js';
-import { costsHtml, handleCostsUnlockClick } from './costs.js';
+import { costsHtml, handleCostsClick } from './costs.js';
 
 /** Callback passed from main.js for list-item clicks. */
 let onListItemClick = () => {};
@@ -352,13 +352,21 @@ export function showDetail(community) {
         });
         return;
       }
-      // "Log in to unlock" in the costs-and-rules section — its own event,
-      // so it isn't counted as a plain community-page click.
-      if (e.target.closest('.detail-costs-cta')) {
-        // Inline test (?unlock=inline) opens the login over the map and
-        // cancels the navigation; otherwise the link goes to www.
-        const inline = handleCostsUnlockClick(e, c);
-        track('costs_unlock_click', { ...communityParams(c), unlock_mode: inline ? 'inline' : 'page' });
+      // Costs-and-rules section. "Log in to unlock" is its own event, so it
+      // isn't counted as a plain community-page click: the inline test
+      // (?unlock=inline) opens the login over the map and cancels the
+      // navigation; otherwise the link goes to www. "Read more" expands the
+      // unlocked rows.
+      const costsClick = handleCostsClick(e, c);
+      if (costsClick === 'unlock-inline' || costsClick === 'unlock-page') {
+        track('costs_unlock_click', {
+          ...communityParams(c),
+          unlock_mode: costsClick === 'unlock-inline' ? 'inline' : 'page',
+        });
+        return;
+      }
+      if (costsClick) {
+        if (costsClick === 'more') track('costs_read_more', communityParams(c));
         return;
       }
       // Anchors only — the "View Homes for Sale" scroll control is a

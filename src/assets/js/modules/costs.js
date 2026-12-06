@@ -24,6 +24,9 @@
  *    returning members see the rows without clicking.
  *    The map and the main site share a registrable domain, so the framed page
  *    sees the visitor's normal login session.
+ *
+ * Once unlocked, the section shows the first two rows and a "Read more"
+ * button for the rest.
  */
 
 import { escapeHtml } from './utils.js';
@@ -43,35 +46,60 @@ const LOCKED_ROWS = [
   ['Pet and lease details', 'petLease'],
   ['Boat slips and other fees', 'extras'],
 ];
+/** Unlocked rows shown before "Read more". */
+const ROWS_SHOWN = 2;
 
 // The framed login page is always requested in Wix's mobile layout (320 px
 // wide) so one frame size fits phones and desktops alike.
 const FRAME_W = 320;
-// The login popup is 320 x 290 in that layout; the frame is sized to it.
-const FRAME_H = 296;
-// Used once the visitor moves on from the popup (for example to the email
-// sign-up form, which is taller): the frame grows and can scroll.
-const FRAME_H_TALL = 560;
-// The main site pins a phone bar to the bottom of every mobile page, and it
-// shows in the frame until the popup covers it. The frame is made this much
-// taller than the window and the extra is clipped away, so the bar is never
-// seen.
+// The two forms the framed page can show, in that layout. Each is a box
+// centred in the frame: `content` is the height of the box, `h` is how much
+// of it, from the top, the window shows.
+//   login  — the card-only popup with the Google and Facebook buttons.
+//   signup — the email sign-up form. Its box is 429 tall over a photo
+//            background, with the fields in the top 312; showing only that
+//            part keeps the background and the empty lower half out of view.
+const FORMS = {
+  login: { h: 290, content: 290 },
+  signup: { h: 312, content: 429 },
+};
+// The frame is made this much taller than the form's box, top and bottom,
+// and the extra is clipped away. It hides whatever the main site pins to the
+// edges of the frame: its phone bar, and the reCAPTCHA badge of the sign-up
+// form (the window shows the reCAPTCHA notice as text instead).
 const FRAME_CROP = 56;
 // How long the framed page waits before it opens the popup (its ?delay), and
-// how long the popup then takes to draw. The loading cover stays up for both.
+// how long a form then takes to draw. The loading cover stays up for both.
 const POPUP_DELAY = 500;
 const POPUP_DRAW = 700;
+const FORM_DRAW = 400;
+// A popup closed and the framed page has not said which form came next: after
+// this long, assume the sign-up form.
+const FORM_WAIT = 2500;
 // The cover never stays longer than this, whatever the framed page reports.
 const COVER_MAX = 8000;
+// While the login window is open the main site is asked again now and then
+// whether the visitor is logged in (see startLoginWatch).
+const WATCH_EVERY = 5000;
+const WATCH_MAX = 36;
 
 /** Members-only facts by community slug; null until a login is confirmed.
  *  Held in memory only. */
 let memberFacts = null;
-let silentCheckStarted = false;
+let firstCheckStarted = false;
 let overlayEl = null;
+let overlaySlug = '';
+let currentForm = 'login';
+let lastFormAt = 0;
 let listening = false;
 let coverTimer = null;
+let formTimer = null;
+let watchTimer = null;
+let returnTimer = null;
+let watchPolls = 0;
 let scrollbarW = null;
+/** Communities whose unlocked rows the visitor has expanded. */
+const expanded = new Set();
 
 /** Width a scrollbar takes up in this browser: about 15 px on Windows, 0 on
  *  phones and wherever scrollbars float over the page. The framed page always
@@ -131,10 +159,15 @@ export function costsHtml(c) {
   const url = costsUnlockUrl(c);
   if (!f || !f.fee || !url) return '';
 
+  const slug = communitySlug(c);
   const inline = inlineUnlockOn();
   if (inline) ensureMessageListener();
-  const unlocked = inline && memberFacts ? memberFacts[communitySlug(c)] : null;
-  if (inline && !memberFacts) startSilentCheck();
+  const unlocked = inline && memberFacts ? memberFacts[slug] : null;
+  if (inline && !memberFacts && !firstCheckStarted) {
+    firstCheckStarted = true;
+    runSilentCheck();
+  }
+  const open = expanded.has(slug);
 
   const tiles = [
     ['Monthly condo fee', f.fee],
@@ -151,11 +184,12 @@ export function costsHtml(c) {
     )
     .join('');
 
-  const rows = LOCKED_ROWS.map(([label, key]) => {
+  const rows = LOCKED_ROWS.map(([label, key], i) => {
     const value = unlocked
       ? `<span class="costs-open">${escapeHtml(unlocked[key] || 'Not listed')}</span>`
       : '<span class="costs-blur">Log in to see this detail</span>';
-    return `<li class="costs-row">
+    const extra = unlocked && i >= ROWS_SHOWN ? ' costs-row-extra' : '';
+    return `<li class="costs-row${extra}">
         <span class="costs-label">${escapeHtml(label)}</span>
         ${value}
       </li>`;
@@ -167,9 +201,12 @@ export function costsHtml(c) {
           <p>Six more costs and rules for this community</p>
           <a class="detail-link detail-link-primary detail-costs-cta" href="${escapeHtml(url)}" target="_top">Log in to unlock</a>
         </div>`;
+  const more = unlocked
+    ? `<button type="button" class="costs-more" aria-expanded="${open}">${open ? 'Show less' : 'Read more'}</button>`
+    : '';
 
   return `
-    <section class="detail-costs${unlocked ? ' is-unlocked' : ''}" aria-label="Costs and rules">
+    <section class="detail-costs${unlocked ? ' is-unlocked' : ''}${unlocked && open ? ' is-expanded' : ''}" aria-label="Costs and rules">
       <h3 class="detail-costs-title">Costs and rules</h3>
       ${f.asOf ? `<div class="detail-costs-asof">As of ${escapeHtml(f.asOf)}</div>` : ''}
       <div class="detail-costs-tiles">${tiles}</div>
@@ -177,26 +214,42 @@ export function costsHtml(c) {
         <ul class="costs-rows"${unlocked ? '' : ' aria-hidden="true"'}>${rows}</ul>
         ${gate}
       </div>
+      ${more}
       ${f.sourceNote ? `<p class="detail-costs-src">${escapeHtml(f.sourceNote)}</p>` : ''}
     </section>`;
 }
 
 /**
- * Click on "Log in to unlock". Returns true when the click was handled here
- * (inline test: the login window opened) and the link must not navigate.
+ * Click inside the section. Returns what was clicked, so the caller can
+ * record it: 'unlock-inline' (the login window opened and the link must not
+ * navigate), 'unlock-page' (the link goes to the main site), 'more' or 'less'
+ * (the unlocked rows were expanded or collapsed), or '' (nothing of ours).
  */
-export function handleCostsUnlockClick(event, community) {
-  if (!inlineUnlockOn()) return false;
+export function handleCostsClick(event, community) {
+  const moreBtn = event.target.closest('.costs-more');
+  if (moreBtn) {
+    const slug = communitySlug(community);
+    const section = moreBtn.closest('.detail-costs');
+    const open = !expanded.has(slug);
+    if (open) expanded.add(slug);
+    else expanded.delete(slug);
+    section.classList.toggle('is-expanded', open);
+    moreBtn.setAttribute('aria-expanded', String(open));
+    moreBtn.textContent = open ? 'Show less' : 'Read more';
+    return open ? 'more' : 'less';
+  }
+  if (!event.target.closest('.detail-costs-cta')) return '';
+  if (!inlineUnlockOn()) return 'unlock-page';
   event.preventDefault();
   openLoginWindow(community);
-  return true;
+  return 'unlock-inline';
 }
 
 // ---------------------------------------------------------------------------
 // Inline unlock (test)
 // ---------------------------------------------------------------------------
 
-/** Messages from the framed login page on the main site. */
+/** Messages from the framed pages on the main site. */
 function ensureMessageListener() {
   if (listening) return;
   listening = true;
@@ -204,33 +257,58 @@ function ensureMessageListener() {
     if (e.origin !== SITE) return;
     const d = e.data;
     if (!d || d.lbk !== 'costs') return;
-    if (d.loggedIn && d.facts && typeof d.facts === 'object') {
-      const firstTime = !memberFacts;
-      memberFacts = d.facts;
-      const wasOpen = !!overlayEl;
-      closeLoginWindow();
-      refreshOpenSection();
-      if (firstTime && state.selectedCommunity) {
-        track('costs_unlocked', {
-          ...communityParams(state.selectedCommunity),
-          unlock_source: wasOpen ? 'login_window' : 'already_logged_in',
-        });
-      }
+
+    const silent = document.querySelector('.costs-silent-frame');
+    if (silent && e.source === silent.contentWindow) removeSilentFrame();
+
+    // Logged in, with the members-only details: unlock, whichever frame said so.
+    if (d.loggedIn) {
+      if (d.facts && typeof d.facts === 'object' && Object.keys(d.facts).length) unlockRows(d.facts);
+      return;
     }
-    // The framed page is up and the visitor is not logged in: its popup opens
-    // shortly, so the loading cover can come off once it has had time to draw.
-    if (!d.loggedIn && d.source === 'ready' && overlayEl &&
-        e.source === overlayEl.querySelector('iframe').contentWindow) {
+
+    // The rest is about what the login window is showing.
+    const frame = overlayEl?.querySelector('iframe');
+    if (!frame || e.source !== frame.contentWindow) return;
+    if (d.source === 'ready') {
+      // The page is up; its popup opens after POPUP_DELAY.
+      setForm('login');
       scheduleCoverOff(POPUP_DELAY + POPUP_DRAW);
+    } else if (d.source === 'form') {
+      // A form has opened and says which one it is.
+      clearTimeout(formTimer);
+      lastFormAt = Date.now();
+      setForm(d.form === 'signup' ? 'signup' : 'login');
+      scheduleCoverOff(FORM_DRAW);
+    } else if (d.source === 'popup-closed') {
+      // The login popup closed without a login: the visitor moved on to the
+      // sign-up form. That form normally announces itself (above), sometimes
+      // before this message; if it has not, cover the frame and wait a moment.
+      if (Date.now() - lastFormAt < 1500) return;
+      showCover();
+      clearTimeout(formTimer);
+      formTimer = setTimeout(() => {
+        setForm('signup');
+        scheduleCoverOff(0);
+      }, FORM_WAIT);
     }
-    // The popup inside the frame closed without a login. The visitor may have
-    // moved on to the sign-up form, so keep the window and give it room.
-    if (!d.loggedIn && d.source === 'popup-closed' && overlayEl) {
-      sizeLoginWindow(FRAME_H_TALL);
-      scheduleCoverOff(0);
-    }
-    removeSilentFrame();
   });
+}
+
+/** The visitor is logged in: keep the details, close the login window and
+ *  fill in the rows. */
+function unlockRows(facts) {
+  const firstTime = !memberFacts;
+  memberFacts = facts;
+  const wasOpen = !!overlayEl;
+  closeLoginWindow();
+  refreshOpenSection();
+  if (firstTime && state.selectedCommunity) {
+    track('costs_unlocked', {
+      ...communityParams(state.selectedCommunity),
+      unlock_source: wasOpen ? 'login_window' : 'already_logged_in',
+    });
+  }
 }
 
 /** Re-render the section of the community that is open in the panel. */
@@ -242,12 +320,13 @@ function refreshOpenSection() {
   if (html) el.outerHTML = html;
 }
 
-/** Ask the main site once, invisibly, whether the visitor is already logged
- *  in. The frame has to be on screen for Wix to run it, so it is transparent
- *  and click-through rather than hidden. */
-function startSilentCheck() {
-  if (silentCheckStarted) return;
-  silentCheckStarted = true;
+/** Ask the main site, invisibly, whether the visitor is logged in. It answers
+ *  with a message; a logged-in answer carries the details and unlocks the
+ *  rows. The frame has to be on screen for Wix to run it, so it is
+ *  transparent and click-through rather than hidden. One check at a time. */
+function runSilentCheck() {
+  if (memberFacts || document.querySelector('.costs-silent-frame')) return;
+  ensureMessageListener();
   const frame = document.createElement('iframe');
   frame.className = 'costs-silent-frame';
   frame.setAttribute('aria-hidden', 'true');
@@ -255,11 +334,54 @@ function startSilentCheck() {
   frame.title = '';
   frame.src = unlockFrameUrl('', true);
   document.body.appendChild(frame);
-  setTimeout(removeSilentFrame, 25000);
+  setTimeout(() => {
+    if (frame.isConnected) frame.remove();
+  }, 15000);
 }
 
 function removeSilentFrame() {
   document.querySelector('.costs-silent-frame')?.remove();
+}
+
+/**
+ * While the login window is open, keep asking the main site whether the
+ * visitor is logged in yet. A Google or Facebook login runs in its own tab or
+ * window, and the framed page is not always told when it finishes (on phones
+ * it usually is not), so the login window would otherwise stay up with the
+ * rows still locked until the map was reloaded. Asked when the visitor comes
+ * back to this tab, and every few seconds while the Google and Facebook
+ * buttons are showing.
+ */
+function startLoginWatch() {
+  stopLoginWatch();
+  watchPolls = 0;
+  watchTimer = setInterval(() => {
+    if (!overlayEl || ++watchPolls > WATCH_MAX) {
+      stopLoginWatch();
+      return;
+    }
+    if (document.hidden || currentForm !== 'login') return;
+    runSilentCheck();
+  }, WATCH_EVERY);
+  document.addEventListener('visibilitychange', onReturnToMap);
+  window.addEventListener('focus', onReturnToMap);
+  window.addEventListener('pageshow', onReturnToMap);
+}
+
+function stopLoginWatch() {
+  clearInterval(watchTimer);
+  clearTimeout(returnTimer);
+  document.removeEventListener('visibilitychange', onReturnToMap);
+  window.removeEventListener('focus', onReturnToMap);
+  window.removeEventListener('pageshow', onReturnToMap);
+}
+
+function onReturnToMap() {
+  if (!overlayEl || document.hidden) return;
+  runSilentCheck();
+  // And once more shortly after, in case the login was still settling.
+  clearTimeout(returnTimer);
+  returnTimer = setTimeout(runSilentCheck, 3000);
 }
 
 function onOverlayKey(e) {
@@ -272,6 +394,7 @@ function openLoginWindow(community) {
   closeLoginWindow();
   removeSilentFrame();
 
+  overlaySlug = communitySlug(community);
   overlayEl = document.createElement('div');
   overlayEl.className = 'costs-login-overlay';
   overlayEl.setAttribute('role', 'dialog');
@@ -282,21 +405,50 @@ function openLoginWindow(community) {
       <button type="button" class="costs-login-close" aria-label="Close">&times;</button>
       <div class="costs-login-frame">
         <iframe title="Log in to unlock"
-                src="${escapeHtml(unlockFrameUrl(communitySlug(community), false))}"></iframe>
-        <div class="costs-login-loading" role="status">
-          <span class="costs-login-spinner" aria-hidden="true"></span>
-          <span>Opening log in&hellip;</span>
-        </div>
+                src="${escapeHtml(unlockFrameUrl(overlaySlug, false))}"></iframe>
+      </div>
+      <div class="costs-login-foot">
+        <button type="button" class="costs-login-back">Use Google or Facebook instead</button>
+        <p>This site is protected by reCAPTCHA and the Google
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and
+          <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>
       </div>
     </div>`;
-  sizeLoginWindow(FRAME_H);
-  scheduleCoverOff(COVER_MAX);
+  showCover();
+  setForm('login');
   overlayEl.addEventListener('click', (e) => {
     if (e.target === overlayEl || e.target.closest('.costs-login-close')) closeLoginWindow();
+    else if (e.target.closest('.costs-login-back')) backToLogin();
   });
   document.addEventListener('keydown', onOverlayKey);
   document.body.appendChild(overlayEl);
   overlayEl.querySelector('.costs-login-close').focus();
+  startLoginWatch();
+}
+
+/** From the sign-up form back to the Google and Facebook buttons: load the
+ *  framed page afresh. */
+function backToLogin() {
+  if (!overlayEl) return;
+  clearTimeout(formTimer);
+  showCover();
+  setForm('login');
+  overlayEl.querySelector('iframe').src = unlockFrameUrl(overlaySlug, false);
+}
+
+/** Put the loading cover over the frame. It comes off when the framed page
+ *  reports a form, or after COVER_MAX at the latest. */
+function showCover() {
+  if (!overlayEl) return;
+  const frame = overlayEl.querySelector('.costs-login-frame');
+  if (!frame.querySelector('.costs-login-loading')) {
+    const cover = document.createElement('div');
+    cover.className = 'costs-login-loading';
+    cover.setAttribute('role', 'status');
+    cover.innerHTML = '<span class="costs-login-spinner" aria-hidden="true"></span><span>Opening log in&hellip;</span>';
+    frame.appendChild(cover);
+  }
+  scheduleCoverOff(COVER_MAX);
 }
 
 /** Take the loading cover off the login window after `ms`. A later call
@@ -311,31 +463,37 @@ function scheduleCoverOff(ms) {
   }, ms);
 }
 
-/** Size the login window: the framed page is laid out at 320 px wide and
- *  scaled to fit the screen. */
-function sizeLoginWindow(frameH) {
+/** Size the login window for the form the framed page is showing. The page
+ *  is laid out at 320 px wide and scaled to fit the screen. */
+function setForm(form) {
   if (!overlayEl) return;
-  const scale = Math.min(1.25, (window.innerWidth - 24) / FRAME_W, (window.innerHeight - 110) / frameH);
+  currentForm = form;
+  overlayEl.dataset.form = form;
+  const { h, content } = FORMS[form];
+  // Room kept clear around the window: the close button above it and, for the
+  // sign-up form, the notice below it.
+  const around = form === 'signup' ? 200 : 110;
+  const scale = Math.min(1.25, (window.innerWidth - 24) / FRAME_W, (window.innerHeight - around) / h);
   const w = Math.round(FRAME_W * scale);
-  const h = Math.round(frameH * scale);
   const box = overlayEl.querySelector('.costs-login-box');
   const frame = overlayEl.querySelector('.costs-login-frame');
   const iframe = overlayEl.querySelector('iframe');
   box.style.width = `${w}px`;
   frame.style.width = `${w}px`;
-  frame.style.height = `${h}px`;
+  frame.style.height = `${Math.round(h * scale)}px`;
   iframe.style.width = `${FRAME_W + scrollbarWidth()}px`;
-  const tall = frameH > FRAME_H;
-  // The popup sits in the middle of the frame, so the small window crops the
-  // frame evenly top and bottom. The tall window shows a form that starts at
-  // the top, so only the bottom is cropped.
-  iframe.style.height = `${frameH + (tall ? FRAME_CROP : FRAME_CROP * 2)}px`;
-  iframe.style.transform = `scale(${scale.toFixed(4)})${tall ? '' : ` translateY(-${FRAME_CROP}px)`}`;
+  // The form's box sits in the middle of the frame, so a frame taller than
+  // the box by FRAME_CROP top and bottom, moved up by FRAME_CROP, puts the top
+  // of the box at the top of the window.
+  iframe.style.height = `${content + FRAME_CROP * 2}px`;
+  iframe.style.transform = `scale(${scale.toFixed(4)}) translateY(-${FRAME_CROP}px)`;
 }
 
 function closeLoginWindow() {
   if (!overlayEl) return;
   clearTimeout(coverTimer);
+  clearTimeout(formTimer);
+  stopLoginWatch();
   overlayEl.remove();
   overlayEl = null;
   document.removeEventListener('keydown', onOverlayKey);
