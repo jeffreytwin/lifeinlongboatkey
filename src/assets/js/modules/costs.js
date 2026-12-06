@@ -11,19 +11,21 @@
  *
  * Two ways to unlock:
  *
- * 1. Default — "Log in to unlock" is a link to the community's page on the
- *    main site (?fs=1&fsOpen=1), where the login popup and the unlocked rows
- *    live.
- *
- * 2. Inline (TEST, switched on with ?unlock=inline and remembered for the
- *    tab) — the button opens a small window over the map that frames
- *    www.lifeinlongboatkey.com/map-unlock. That page runs the login and, once
- *    the visitor is logged in, posts the members-only details back to this
- *    window; the rows then fill in place. On the first panel open the same
- *    page is asked silently whether the visitor is already logged in, so
- *    returning members see the rows without clicking.
+ * 1. Inline (the default on the full map) — the button opens a small window
+ *    over the map that frames www.lifeinlongboatkey.com/map-unlock. That page
+ *    runs the login and, once the visitor is logged in, posts the
+ *    members-only details back to this window; the rows then fill in place.
+ *    On a device that has unlocked here before, the same page is asked
+ *    silently on the first panel open whether the visitor is still logged in,
+ *    so returning members see the rows without clicking.
  *    The map and the main site share a registrable domain, so the framed page
  *    sees the visitor's normal login session.
+ *
+ * 2. Page — "Log in to unlock" is a plain link to the community's page on the
+ *    main site (?fs=1&fsOpen=1), where the login popup and the unlocked rows
+ *    live. Used in the embeds (the login window is not sized for an embed),
+ *    as the fallback if this script fails, and with ?unlock=page, which turns
+ *    the inline window off for the tab (?unlock=inline turns it back on).
  *
  * Once unlocked, the section shows the first two rows and a "Read more"
  * button for the rest.
@@ -32,8 +34,11 @@
 import { escapeHtml } from './utils.js';
 import { state } from './state.js';
 import { track, communityParams } from './analytics.js';
+import { getEmbedParams } from './embed.js';
 
 const SITE = 'https://www.lifeinlongboatkey.com';
+const IS_EMBED = getEmbedParams().embed;
+const MEMBER_KEY = 'lbkMember';
 const UNLOCK_PAGE = `${SITE}/map-unlock`;
 
 /** Locked rows: label + the key of its value in the members-only facts.
@@ -119,15 +124,38 @@ function scrollbarWidth() {
   return scrollbarW;
 }
 
-/** Inline unlock is a test: on with ?unlock=inline, off with ?unlock=page. */
+/** Whether "Log in to unlock" opens the login window over the map: yes on the
+ *  full map, no in the embeds, and off for the tab with ?unlock=page. */
 function inlineUnlockOn() {
+  if (IS_EMBED) return false;
   try {
     const q = new URLSearchParams(window.location.search).get('unlock');
-    if (q === 'inline') sessionStorage.setItem('lbkUnlock', 'inline');
-    if (q === 'page') sessionStorage.removeItem('lbkUnlock');
-    return sessionStorage.getItem('lbkUnlock') === 'inline';
+    if (q === 'page') sessionStorage.setItem('lbkUnlock', 'page');
+    if (q === 'inline') sessionStorage.removeItem('lbkUnlock');
+    return sessionStorage.getItem('lbkUnlock') !== 'page';
+  } catch {
+    return true;
+  }
+}
+
+/** Has this device unlocked the rows here before? Only then is the main site
+ *  asked on arrival whether the visitor is logged in: asking loads a hidden
+ *  page of the main site, which is not worth doing for every visitor. Anyone
+ *  else who is already logged in gets the rows on their first click. */
+function unlockedBefore() {
+  try {
+    return localStorage.getItem(MEMBER_KEY) === '1';
   } catch {
     return false;
+  }
+}
+
+function rememberUnlocked(yes) {
+  try {
+    if (yes) localStorage.setItem(MEMBER_KEY, '1');
+    else localStorage.removeItem(MEMBER_KEY);
+  } catch {
+    // Storage unavailable: the visitor just clicks once next time.
   }
 }
 
@@ -163,7 +191,7 @@ export function costsHtml(c) {
   const inline = inlineUnlockOn();
   if (inline) ensureMessageListener();
   const unlocked = inline && memberFacts ? memberFacts[slug] : null;
-  if (inline && !memberFacts && !firstCheckStarted) {
+  if (inline && !memberFacts && !firstCheckStarted && unlockedBefore()) {
     firstCheckStarted = true;
     runSilentCheck();
   }
@@ -246,7 +274,7 @@ export function handleCostsClick(event, community) {
 }
 
 // ---------------------------------------------------------------------------
-// Inline unlock (test)
+// Inline unlock
 // ---------------------------------------------------------------------------
 
 /** Messages from the framed pages on the main site. */
@@ -259,7 +287,11 @@ function ensureMessageListener() {
     if (!d || d.lbk !== 'costs') return;
 
     const silent = document.querySelector('.costs-silent-frame');
-    if (silent && e.source === silent.contentWindow) removeSilentFrame();
+    if (silent && e.source === silent.contentWindow) {
+      removeSilentFrame();
+      // Logged out since the last visit: stop asking on arrival.
+      if (!d.loggedIn && !overlayEl) rememberUnlocked(false);
+    }
 
     // Logged in, with the members-only details: unlock, whichever frame said so.
     if (d.loggedIn) {
@@ -300,6 +332,7 @@ function ensureMessageListener() {
 function unlockRows(facts) {
   const firstTime = !memberFacts;
   memberFacts = facts;
+  rememberUnlocked(true);
   const wasOpen = !!overlayEl;
   closeLoginWindow();
   refreshOpenSection();

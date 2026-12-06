@@ -23,9 +23,9 @@ that host).
 | `community_view` | `community_name`, `community_type`, `island_zone`, `select_source` | The visitor opens a community — `select_source` is `pin`, `polygon`, `preview_card` (mobile two-tap card), `list`, or `deep_link` (a "See It On The Map" arrival). History back/forward restores and the community embed's automatic panel-open do **not** fire it. |
 | `listing_click` | community params + `listing_price` | Click-through from a listing card to the home's page on www — the money event. |
 | `community_page_click` | community params | "View Community Page" CTA in the details panel. |
-| `costs_unlock_click` | community params | "Log in to unlock" in the details panel's Costs and rules section — click-through to the community's page on www, where the login and the locked details live. Not counted as `community_page_click`. Carries `unlock_mode`: `page` (navigates to www) or `inline` (opens the login window over the map; `?unlock=inline` test). |
-| `costs_unlocked` | community params + `unlock_source` | Inline test only: the locked rows filled in on the map. `unlock_source` is `login_window` (the visitor just logged in) or `already_logged_in` (a returning member, found by the silent check). Fires once per page load. |
-| `costs_read_more` | community params | Inline test only: "Read more" under the unlocked rows (the first two rows show; this opens the other four). "Show less" does not fire. |
+| `costs_unlock_click` | community params | "Log in to unlock" in the details panel's Costs and rules section. Not counted as `community_page_click`. Carries `unlock_mode`: `inline` (opens the login window over the map — the default on the full map) or `page` (navigates to the community's page on www, where the login and the locked details live — the embeds, and `?unlock=page`). |
+| `costs_unlocked` | community params + `unlock_source` | The locked rows filled in on the map. `unlock_source` is `login_window` (the visitor just logged in) or `already_logged_in` (a returning member, found by the silent check on a device that has unlocked before). Fires once per page load. |
+| `costs_read_more` | community params | "Read more" under the unlocked rows (the first two rows show; this opens the other four). "Show less" does not fire. |
 | `poster_click` | `poster_target` | Mobile embed poster tap ("Find your home in …"). |
 
 ### Filters / "stuck" signals

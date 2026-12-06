@@ -353,10 +353,10 @@ export function showDetail(community) {
         return;
       }
       // Costs-and-rules section. "Log in to unlock" is its own event, so it
-      // isn't counted as a plain community-page click: the inline test
-      // (?unlock=inline) opens the login over the map and cancels the
-      // navigation; otherwise the link goes to www. "Read more" expands the
-      // unlocked rows.
+      // isn't counted as a plain community-page click: on the full map it
+      // opens the login over the map and cancels the navigation; in the
+      // embeds (and with ?unlock=page) the link goes to www. "Read more"
+      // expands the unlocked rows.
       const costsClick = handleCostsClick(e, c);
       if (costsClick === 'unlock-inline' || costsClick === 'unlock-page') {
         track('costs_unlock_click', {
