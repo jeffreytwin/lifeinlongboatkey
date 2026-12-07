@@ -46,7 +46,7 @@ const UNLOCK_PAGE = `${SITE}/map-unlock`;
  *  Keep in step with the card on the Wix community page. */
 const LOCKED_ROWS = [
   ['Minimum rental period', 'rental'],
-  ['Property taxes', 'taxes'],
+  ['Est. property taxes', 'taxes'],
   ['What the fee covers', 'feeCovers'],
   ['Approval and application fees', 'approval'],
   ['Pet and lease details', 'petLease'],
