@@ -30,6 +30,14 @@
  * Once unlocked, the section shows the first two rows and a "Read more"
  * button for the rest. The community the visitor logged in from opens in
  * full straight away.
+ *
+ * Documents request (logged-in members only): under the unlocked rows sits an
+ * "Email me the documents" button. It opens the same small window, framing
+ * /map-unlock?docs=1, which shows the main site's request form for that
+ * community. The framed page reports with { lbk: 'docs', source } messages
+ * ('form', 'sent', 'closed', 'logged-out'). Once the form is sent the window
+ * says so and closes, and the button reads "Request sent". The button is never
+ * rendered for a visitor who is not logged in.
  */
 
 import { escapeHtml } from './utils.js';
@@ -65,9 +73,16 @@ const FRAME_W = 320;
 //   signup — the email sign-up form. Its box is 429 tall over a photo
 //            background, with the fields in the top 312; showing only that
 //            part keeps the background and the empty lower half out of view.
+//   docs   — the request form ("Email me the documents"). Its popup is 505
+//            tall and 280 wide; the white box inside starts 90 down (the room
+//            the popup keeps for its own close X, hidden here) and is 260
+//            wide, 30 in from the left of the frame, and 415 tall.
+// `top`, `x` and `w` are optional: how far down and in the shown part starts,
+// and how wide it is (default: the whole frame, from the top of the box).
 const FORMS = {
   login: { h: 290, content: 290 },
   signup: { h: 312, content: 429 },
+  docs: { h: 415, content: 505, top: 90, x: 30, w: 260 },
 };
 // The frame is made this much taller than the form's box, top and bottom,
 // and the extra is clipped away. It hides whatever the main site pins to the
@@ -96,6 +111,13 @@ let firstCheckStarted = false;
 let overlayEl = null;
 let overlaySlug = '';
 let currentForm = 'login';
+/** What the window over the map is for: 'login' or 'docs'. */
+let overlayMode = 'login';
+let sentTimer = null;
+/** Communities whose documents the visitor has asked for in this visit. */
+const docsSent = new Set();
+/** How long "Request sent" shows before the window closes. */
+const SENT_MS = 2600;
 let lastFormAt = 0;
 let listening = false;
 let coverTimer = null;
@@ -182,6 +204,12 @@ function unlockFrameUrl(slug, silent) {
   return `${UNLOCK_PAGE}?${p.toString()}`;
 }
 
+/** Address of the framed documents request form. */
+function docsFrameUrl(slug) {
+  const p = new URLSearchParams({ showMobileView: 'true', fs: '1', docs: '1', slug, delay: String(POPUP_DELAY) });
+  return `${UNLOCK_PAGE}?${p.toString()}`;
+}
+
 /** HTML for the section, or '' when the community has no facts. */
 export function costsHtml(c) {
   const f = c.facts;
@@ -236,6 +264,12 @@ export function costsHtml(c) {
   const more = unlocked
     ? `<button type="button" class="costs-more" aria-expanded="${open}">${open ? 'Show less' : 'Read more'}</button>`
     : '';
+  // Logged-in members only: never rendered while the rows are locked.
+  const docs = !unlocked
+    ? ''
+    : docsSent.has(slug)
+      ? '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs" disabled>Request sent</button></div>'
+      : '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs">Email me the documents</button></div>';
 
   return `
     <section class="detail-costs${unlocked ? ' is-unlocked' : ''}${unlocked && open ? ' is-expanded' : ''}" aria-label="Costs and rules">
@@ -248,6 +282,7 @@ export function costsHtml(c) {
       </div>
       ${more}
       ${f.sourceNote ? `<p class="detail-costs-src">${escapeHtml(f.sourceNote)}</p>` : ''}
+      ${docs}
     </section>`;
 }
 
@@ -255,7 +290,9 @@ export function costsHtml(c) {
  * Click inside the section. Returns what was clicked, so the caller can
  * record it: 'unlock-inline' (the login window opened and the link must not
  * navigate), 'unlock-page' (the link goes to the main site), 'more' or 'less'
- * (the unlocked rows were expanded or collapsed), or '' (nothing of ours).
+ * (the unlocked rows were expanded or collapsed), 'docs' (the documents
+ * request window opened), 'docs-off' (the documents button, but nothing to
+ * open), or '' (nothing of ours).
  */
 export function handleCostsClick(event, community) {
   const moreBtn = event.target.closest('.costs-more');
@@ -269,6 +306,13 @@ export function handleCostsClick(event, community) {
     moreBtn.setAttribute('aria-expanded', String(open));
     moreBtn.textContent = open ? 'Show less' : 'Read more';
     return open ? 'more' : 'less';
+  }
+  const docsBtn = event.target.closest('.costs-docs');
+  if (docsBtn) {
+    const slug = communitySlug(community);
+    if (docsBtn.disabled || !slug || !memberFacts || !inlineUnlockOn()) return 'docs-off';
+    openDocsWindow(community);
+    return 'docs';
   }
   if (!event.target.closest('.detail-costs-cta')) return '';
   if (!inlineUnlockOn()) return 'unlock-page';
@@ -288,6 +332,10 @@ function ensureMessageListener() {
   window.addEventListener('message', (e) => {
     if (e.origin !== SITE) return;
     const d = e.data;
+    if (d && d.lbk === 'docs') {
+      onDocsMessage(e, d);
+      return;
+    }
     if (!d || d.lbk !== 'costs') return;
 
     const silent = document.querySelector('.costs-silent-frame');
@@ -303,9 +351,10 @@ function ensureMessageListener() {
       return;
     }
 
-    // The rest is about what the login window is showing.
+    // The rest is about what the login window is showing (not the documents
+    // window, which has its own messages).
     const frame = overlayEl?.querySelector('iframe');
-    if (!frame || e.source !== frame.contentWindow) return;
+    if (overlayMode !== 'login' || !frame || e.source !== frame.contentWindow) return;
     if (d.source === 'ready') {
       // The page is up; its popup opens after POPUP_DELAY.
       setForm('login');
@@ -337,11 +386,12 @@ function unlockRows(facts) {
   const firstTime = !memberFacts;
   memberFacts = facts;
   rememberUnlocked(true);
-  const wasOpen = !!overlayEl;
+  // The documents window is not a login: leave it alone.
+  const wasOpen = !!overlayEl && overlayMode === 'login';
   // Just logged in from the login window: show that community's rows in full
   // rather than behind "Read more".
   if (wasOpen && overlaySlug) expanded.add(overlaySlug);
-  closeLoginWindow();
+  if (overlayMode === 'login') closeLoginWindow();
   refreshOpenSection();
   if (firstTime && state.selectedCommunity) {
     track('costs_unlocked', {
@@ -434,6 +484,7 @@ function openLoginWindow(community) {
   closeLoginWindow();
   removeSilentFrame();
 
+  overlayMode = 'login';
   overlaySlug = communitySlug(community);
   overlayEl = document.createElement('div');
   overlayEl.className = 'costs-login-overlay';
@@ -464,6 +515,94 @@ function openLoginWindow(community) {
   document.body.appendChild(overlayEl);
   overlayEl.querySelector('.costs-login-close').focus();
   startLoginWatch();
+}
+
+// ---------------------------------------------------------------------------
+// Documents request
+// ---------------------------------------------------------------------------
+
+/** Small window over the map that frames the main site's request form,
+ *  filled in as a documents request for this community. */
+function openDocsWindow(community) {
+  ensureMessageListener();
+  closeLoginWindow();
+  removeSilentFrame();
+
+  overlayMode = 'docs';
+  overlaySlug = communitySlug(community);
+  overlayEl = document.createElement('div');
+  overlayEl.className = 'costs-login-overlay';
+  overlayEl.setAttribute('role', 'dialog');
+  overlayEl.setAttribute('aria-modal', 'true');
+  overlayEl.setAttribute('aria-label', 'Email me the documents');
+  overlayEl.innerHTML = `
+    <div class="costs-login-box">
+      <button type="button" class="costs-login-close" aria-label="Close">&times;</button>
+      <div class="costs-login-frame">
+        <iframe title="Email me the documents"
+                src="${escapeHtml(docsFrameUrl(overlaySlug))}"></iframe>
+      </div>
+    </div>`;
+  showCover();
+  setForm('docs');
+  overlayEl.addEventListener('click', (e) => {
+    if (e.target === overlayEl || e.target.closest('.costs-login-close')) closeLoginWindow();
+  });
+  document.addEventListener('keydown', onOverlayKey);
+  document.body.appendChild(overlayEl);
+  overlayEl.querySelector('.costs-login-close').focus();
+}
+
+/** Messages from the framed request form. Only the frame in the open
+ *  documents window is listened to. */
+function onDocsMessage(e, d) {
+  const frame = overlayEl?.querySelector('iframe');
+  if (overlayMode !== 'docs' || !frame || e.source !== frame.contentWindow) return;
+  const community = state.selectedCommunity;
+  if (d.source === 'form') {
+    // The form is up.
+    setForm('docs');
+    scheduleCoverOff(FORM_DRAW);
+  } else if (d.source === 'sent') {
+    // Sent: say so here (the form's own message is cropped differently),
+    // then close.
+    docsSent.add(overlaySlug);
+    showSent();
+    if (community) track('costs_docs_sent', communityParams(community));
+    clearTimeout(sentTimer);
+    sentTimer = setTimeout(() => {
+      closeLoginWindow();
+      refreshOpenSection();
+    }, SENT_MS);
+  } else if (d.source === 'closed') {
+    // The form closed. After a send, let "Request sent" finish showing.
+    if (d.sent) docsSent.add(overlaySlug);
+    if (sentTimer) return;
+    closeLoginWindow();
+    refreshOpenSection();
+  } else if (d.source === 'logged-out') {
+    // No longer logged in on the main site: lock the rows again.
+    memberFacts = null;
+    rememberUnlocked(false);
+    closeLoginWindow();
+    refreshOpenSection();
+  }
+}
+
+/** "Request sent" over the frame. */
+function showSent() {
+  if (!overlayEl) return;
+  clearTimeout(coverTimer);
+  const frame = overlayEl.querySelector('.costs-login-frame');
+  frame.querySelector('.costs-login-loading')?.remove();
+  const done = document.createElement('div');
+  done.className = 'costs-login-loading costs-docs-sent';
+  done.setAttribute('role', 'status');
+  done.innerHTML =
+    '<span class="costs-docs-tick" aria-hidden="true">&#10003;</span>' +
+    '<strong>Request sent</strong>' +
+    '<span>Thank you. We will email the documents shortly.</span>';
+  frame.appendChild(done);
 }
 
 /** From the sign-up form back to the Google and Facebook buttons: load the
@@ -509,12 +648,12 @@ function setForm(form) {
   if (!overlayEl) return;
   currentForm = form;
   overlayEl.dataset.form = form;
-  const { h, content } = FORMS[form];
+  const { h, content, top = 0, x = 0, w: shown = FRAME_W } = FORMS[form];
   // Room kept clear around the window: the close button above it and, for the
   // sign-up form, the notice below it.
   const around = form === 'signup' ? 200 : 110;
-  const scale = Math.min(1.25, (window.innerWidth - 24) / FRAME_W, (window.innerHeight - around) / h);
-  const w = Math.round(FRAME_W * scale);
+  const scale = Math.min(1.25, (window.innerWidth - 24) / shown, (window.innerHeight - around) / h);
+  const w = Math.round(shown * scale);
   const box = overlayEl.querySelector('.costs-login-box');
   const frame = overlayEl.querySelector('.costs-login-frame');
   const iframe = overlayEl.querySelector('iframe');
@@ -526,15 +665,20 @@ function setForm(form) {
   // the box by FRAME_CROP top and bottom, moved up by FRAME_CROP, puts the top
   // of the box at the top of the window.
   iframe.style.height = `${content + FRAME_CROP * 2}px`;
-  iframe.style.transform = `scale(${scale.toFixed(4)}) translateY(-${FRAME_CROP}px)`;
+  // `top` and `x` move the frame further up and left, so the shown part
+  // starts at the form's white box rather than at the edge of its popup.
+  iframe.style.transform = `scale(${scale.toFixed(4)}) translate(-${x}px, -${FRAME_CROP + top}px)`;
 }
 
 function closeLoginWindow() {
   if (!overlayEl) return;
   clearTimeout(coverTimer);
   clearTimeout(formTimer);
+  clearTimeout(sentTimer);
+  sentTimer = null;
   stopLoginWatch();
   overlayEl.remove();
   overlayEl = null;
+  overlayMode = 'login';
   document.removeEventListener('keydown', onOverlayKey);
 }

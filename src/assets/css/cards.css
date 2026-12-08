@@ -1185,6 +1185,48 @@ body.lightbox-open { overflow: hidden; }
 .costs-more:hover { color: var(--teal); }
 .costs-more:focus-visible { outline: 2px solid var(--teal-deep); outline-offset: 2px; }
 
+/* "Email me the documents": logged-in members only, centred at the bottom of
+   the section (costs.js). Opens the request form over the map. */
+.costs-docs-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+.costs-docs {
+  appearance: none;
+  flex: 0 0 auto;
+  border: none;
+  cursor: pointer;
+  font-family: 'Manrope', sans-serif;
+}
+.costs-docs:disabled,
+.costs-docs:disabled:hover {
+  background: var(--rule);
+  color: var(--ink-muted);
+  cursor: default;
+}
+/* "Request sent" over the framed form, before the window closes. */
+.costs-docs-sent {
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  color: var(--ink);
+}
+.costs-docs-sent strong { font-size: 18px; color: var(--teal-deep); }
+.costs-docs-sent span:last-child { font-size: 13px; color: var(--ink-soft); }
+.costs-docs-tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--teal);
+  border-radius: 50%;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--teal);
+}
+
 /* Login window over the map (inline unlock test). Frames the main site's
    /map-unlock page, always in Wix's 320px mobile layout, scaled to fit. */
 .costs-login-overlay {

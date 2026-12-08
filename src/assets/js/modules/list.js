@@ -356,7 +356,8 @@ export function showDetail(community) {
       // isn't counted as a plain community-page click: on the full map it
       // opens the login over the map and cancels the navigation; in the
       // embeds (and with ?unlock=page) the link goes to www. "Read more"
-      // expands the unlocked rows.
+      // expands the unlocked rows. "Email me the documents" (logged-in
+      // members only) opens the request form over the map.
       const costsClick = handleCostsClick(e, c);
       if (costsClick === 'unlock-inline' || costsClick === 'unlock-page') {
         track('costs_unlock_click', {
@@ -367,6 +368,7 @@ export function showDetail(community) {
       }
       if (costsClick) {
         if (costsClick === 'more') track('costs_read_more', communityParams(c));
+        if (costsClick === 'docs') track('costs_docs_click', communityParams(c));
         return;
       }
       // Anchors only — the "View Homes for Sale" scroll control is a
