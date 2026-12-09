@@ -26,9 +26,9 @@ that host).
 | `costs_unlock_click` | community params | "Log in to unlock" in the details panel's Costs and rules section. Not counted as `community_page_click`. Carries `unlock_mode`: `inline` (opens the login window over the map — the default on the full map) or `page` (navigates to the community's page on www, where the login and the locked details live — the embeds, and `?unlock=page`). |
 | `costs_unlocked` | community params + `unlock_source` | The locked rows filled in on the map. `unlock_source` is `login_window` (the visitor just logged in) or `already_logged_in` (a returning member, found by the silent check on a device that has unlocked before). Fires once per page load. |
 | `costs_read_more` | community params | "Read more" under the unlocked rows (the first two rows show; this opens the other four). "Show less" does not fire. |
-| `costs_docs_click` | community params | "Email me full info" under the unlocked rows (logged-in members only): opens the community page on the main site in a new tab (?fs=1&fsDocs=1), where the request form opens (before Dec 9, 2026: the form opened over the map). |
-| `costs_docs_sent` | community params, `human_check` (`yes`/`no`) | The documents request form was sent from the map (the framed form reported it). The lead itself is recorded on the main site as "Contact Form (Map Documents)". |
-| `costs_docs_check` | community params | Wix asked the visitor to confirm they are human (reCAPTCHA) after they pressed send in the map's request window, and the window widened to show the check. At most once per open window. Compare with `costs_docs_sent` where `human_check` is `yes` to see how many then finished. |
+| `costs_docs_click` | community params | "Email me full info" under the unlocked rows (logged-in members only): the request form opens over the map. |
+| `costs_docs_sent` | community params | The documents request was sent from the map's window (our own form on the Map Unlock page, sent by the main site's server; before Dec 9, 2026 the Wix form, with a `human_check` param). The lead is recorded as "Contact Form (Map Documents)". |
+| `costs_docs_check` | community params | Retired Dec 9, 2026: counted Wix's "confirm you're human" check in the map's window. The map's form is no longer a Wix form, so there is no check. |
 | `poster_click` | `poster_target` | Mobile embed poster tap ("Find your home in …"). |
 
 ### Filters / "stuck" signals

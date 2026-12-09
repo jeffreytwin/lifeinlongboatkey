@@ -369,8 +369,7 @@ export function showDetail(community) {
       // opens the login over the map and cancels the navigation; in the
       // embeds (and with ?unlock=page) the link goes to www. "Read more"
       // expands the unlocked rows. "Email me full info" (logged-in
-      // members only) opens the community page on www in a new tab, where
-      // the request form opens.
+      // members only) opens the request form over the map.
       const costsClick = handleCostsClick(e, c);
       if (costsClick === 'unlock-inline' || costsClick === 'unlock-page') {
         track('costs_unlock_click', {

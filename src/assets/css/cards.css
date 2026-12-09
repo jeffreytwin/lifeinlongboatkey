@@ -1186,8 +1186,7 @@ body.lightbox-open { overflow: hidden; }
 .costs-more:focus-visible { outline: 2px solid var(--teal-deep); outline-offset: 2px; }
 
 /* "Email me full info": logged-in members only, centred at the bottom of
-   the section (costs.js). A link to the community page on www, which opens
-   the request form. */
+   the section (costs.js). Opens the request form over the map. */
 .costs-docs-wrap {
   display: flex;
   justify-content: center;

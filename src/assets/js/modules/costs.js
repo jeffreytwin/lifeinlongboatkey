@@ -32,16 +32,13 @@
  * full straight away.
  *
  * Documents request (logged-in members only): under the unlocked rows sits an
- * "Email me full info" link. Since Dec 9, 2026 it opens the community's page on
- * the main site in a new tab (?fs=1&fsDocs=1), which opens the request form
- * there. Framed in the map, the form ran inside another site's page and Wix's
- * human check (reCAPTCHA) asked every visitor to pick pictures; on the main
- * site it does not. The window code below is no longer used by the button.
- *
- * Before Dec 9, 2026 the button opened the same small window, framing
- * /map-unlock?docs=1, which shows the main site's request form for that
- * community. The framed page reports with { lbk: 'docs', source } messages
- * ('form', 'sent', 'closed', 'logged-out'). Once the form is sent the window
+ * "Email me full info" button. It opens the same small window, framing
+ * /map-unlock?docs=1, which shows our own request form for that community
+ * (since Dec 9, 2026; before that the main site's Wix form, which asked every
+ * visitor to prove they were human when it ran inside the map). The main
+ * site's server sends it, for logged-in members only. The framed page reports
+ * with { lbk: 'docs', source } messages ('form', 'sent', 'closed',
+ * 'logged-out'). Once the form is sent the window
  * says so and closes, and the button reads "Request sent". The button is never
  * rendered for a visitor who is not logged in.
  */
@@ -84,27 +81,18 @@ const FRAME_CROP = 56;
 //   signup — the email sign-up form. Its box is 429 tall over a photo
 //            background, with the fields in the top 312; showing only that
 //            part keeps the background and the empty lower half out of view.
-//   docs   — the request form ("Email me full info"). Unlike the other
-//            two, this popup is not centred in the frame: Wix pins it to the
-//            top, 26 px above the frame's edge, whatever the frame's height.
-//            It is 604 tall and 280 wide; the white box inside starts 90 down
-//            (the room the popup keeps for its own close X, hidden here), so
-//            64 from the top of the frame, and is 260 wide, 30 in from the
-//            left of the frame, and 514 tall (415 before the optional note
-//            box was added on Dec 9, 2026). `top` is 8 because setForm
-//            already moves the frame up by FRAME_CROP (56 + 8 = 64).
-//   check  — the same page while Wix asks the visitor to confirm they are
-//            human (a reCAPTCHA tick box, sometimes a picture puzzle) before
-//            it accepts the request. The tick box is 304 wide, wider than the
-//            request form's white box, so the window shows the whole width of
-//            the frame and all of its height above the main site's phone bar.
+//   docs   — the request form ("Email me full info"), our own form in an
+//            HTML embed at the top of the Map Unlock page (Dec 9, 2026). It
+//            is DOCS_TOP from the top of the framed page and 450 tall.
 // `top`, `x` and `w` are optional: how far down and in the shown part starts,
 // and how wide it is (default: the whole frame, from the top of the box).
+// Where the request form starts in the framed Map Unlock page (measured on
+// the live page, Dec 9, 2026: at the very top, no header above it).
+const DOCS_TOP = 0;
 const FORMS = {
   login: { h: 290, content: 290 },
   signup: { h: 312, content: 429 },
-  docs: { h: 514, content: 604, top: 8, x: 30, w: 260 },
-  check: { h: 604 + FRAME_CROP, content: 604, top: -FRAME_CROP },
+  docs: { h: 450, content: DOCS_TOP + 450, top: DOCS_TOP - FRAME_CROP },
 };
 // How long the framed page waits before it opens the popup (its ?delay), and
 // how long a form then takes to draw. The loading cover stays up for both.
@@ -131,15 +119,6 @@ let currentForm = 'login';
 /** What the window over the map is for: 'login' or 'docs'. */
 let overlayMode = 'login';
 let sentTimer = null;
-// After the request form says its send button was pressed: how long to wait
-// for "sent" before taking it that Wix is asking the visitor to confirm they
-// are human, and widening the window to show that check whole.
-let checkTimer = null;
-const CHECK_MS = 1500;
-// Whether Wix's human check was shown in the open documents window; counted
-// (costs_docs_check, and human_check on costs_docs_sent) to see how often
-// real visitors get it.
-let checkShown = false;
 /** Communities whose documents the visitor has asked for in this visit. */
 const docsSent = new Set();
 /** How long "Request sent" shows before the window closes. */
@@ -230,15 +209,7 @@ function unlockFrameUrl(slug, silent) {
   return `${UNLOCK_PAGE}?${p.toString()}`;
 }
 
-/** Community page on the main site, opened with its documents request form
- *  (fsDocs=1; the page logs the visitor in first if needed). */
-function docsPageUrl(c) {
-  const slug = communitySlug(c);
-  if (!slug) return '';
-  return `${SITE}/neighborhood-homes-for-sale/${encodeURIComponent(slug)}?fs=1&fsDocs=1`;
-}
-
-/** Address of the framed documents request form (no longer used by the button). */
+/** Address of the framed documents request form. */
 function docsFrameUrl(slug) {
   const p = new URLSearchParams({ showMobileView: 'true', fs: '1', docs: '1', slug, delay: String(POPUP_DELAY) });
   return `${UNLOCK_PAGE}?${p.toString()}`;
@@ -301,7 +272,9 @@ export function costsHtml(c) {
   // Logged-in members only: never rendered while the rows are locked.
   const docs = !unlocked
     ? ''
-    : `<div class="costs-docs-wrap"><a class="detail-link detail-link-primary costs-docs" href="${escapeHtml(docsPageUrl(c))}" target="_blank" rel="noopener">Email me full info</a></div>`;
+    : docsSent.has(slug)
+      ? '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs" disabled>Request sent</button></div>'
+      : '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs">Email me full info</button></div>';
 
   return `
     <section class="detail-costs${unlocked ? ' is-unlocked' : ''}${unlocked && open ? ' is-expanded' : ''}" aria-label="Costs and rules">
@@ -323,7 +296,8 @@ export function costsHtml(c) {
  * record it: 'unlock-inline' (the login window opened and the link must not
  * navigate), 'unlock-page' (the link goes to the main site), 'more' or 'less'
  * (the unlocked rows were expanded or collapsed), 'docs' (the documents
- * link, which opens the community page in a new tab), or '' (nothing of ours).
+ * request window opened), 'docs-off' (the documents button, but nothing to
+ * open), or '' (nothing of ours).
  */
 export function handleCostsClick(event, community) {
   const moreBtn = event.target.closest('.costs-more');
@@ -338,8 +312,13 @@ export function handleCostsClick(event, community) {
     moreBtn.textContent = open ? 'Show less' : 'Read more';
     return open ? 'more' : 'less';
   }
-  // The link does the work (new tab on the main site); just report the click.
-  if (event.target.closest('.costs-docs')) return 'docs';
+  const docsBtn = event.target.closest('.costs-docs');
+  if (docsBtn) {
+    const slug = communitySlug(community);
+    if (docsBtn.disabled || !slug || !memberFacts || !inlineUnlockOn()) return 'docs-off';
+    openDocsWindow(community);
+    return 'docs';
+  }
   if (!event.target.closest('.detail-costs-cta')) return '';
   if (!inlineUnlockOn()) return 'unlock-page';
   event.preventDefault();
@@ -589,29 +568,11 @@ function onDocsMessage(e, d) {
     // The form is up.
     setForm('docs');
     scheduleCoverOff(FORM_DRAW);
-  } else if (d.source === 'sending') {
-    // The send button was pressed with the form filled in. A request that
-    // goes straight through says "sent" within a second. If it does not,
-    // Wix is showing its "confirm you're human" check, which is wider than
-    // the form: show the whole frame so the visitor can tick it.
-    clearTimeout(checkTimer);
-    checkTimer = setTimeout(() => {
-      checkTimer = null;
-      if (overlayEl && overlayMode === 'docs' && !sentTimer) {
-        setForm('check');
-        if (!checkShown && community) track('costs_docs_check', communityParams(community));
-        checkShown = true;
-      }
-    }, CHECK_MS);
   } else if (d.source === 'sent') {
-    // Sent: say so here (the form's own message is cropped differently),
-    // then close.
-    clearTimeout(checkTimer);
-    checkTimer = null;
-    if (currentForm !== 'docs') setForm('docs');
+    // Sent: say so here, then close.
     docsSent.add(overlaySlug);
     showSent();
-    if (community) track('costs_docs_sent', { ...communityParams(community), human_check: checkShown ? 'yes' : 'no' });
+    if (community) track('costs_docs_sent', communityParams(community));
     clearTimeout(sentTimer);
     sentTimer = setTimeout(() => {
       closeLoginWindow();
@@ -719,9 +680,6 @@ function closeLoginWindow() {
   clearTimeout(formTimer);
   clearTimeout(sentTimer);
   sentTimer = null;
-  clearTimeout(checkTimer);
-  checkTimer = null;
-  checkShown = false;
   stopLoginWatch();
   overlayEl.remove();
   overlayEl = null;
