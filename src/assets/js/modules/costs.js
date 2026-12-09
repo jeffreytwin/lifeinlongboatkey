@@ -73,16 +73,20 @@ const FRAME_W = 320;
 //   signup — the email sign-up form. Its box is 429 tall over a photo
 //            background, with the fields in the top 312; showing only that
 //            part keeps the background and the empty lower half out of view.
-//   docs   — the request form ("Email me the documents"). Its popup is 505
-//            tall and 280 wide; the white box inside starts 90 down (the room
-//            the popup keeps for its own close X, hidden here) and is 260
-//            wide, 30 in from the left of the frame, and 415 tall.
+//   docs   — the request form ("Email me the documents"). Unlike the other
+//            two, this popup is not centred in the frame: Wix pins it to the
+//            top, 26 px above the frame's edge, whatever the frame's height.
+//            It is 505 tall and 280 wide; the white box inside starts 90 down
+//            (the room the popup keeps for its own close X, hidden here), so
+//            64 from the top of the frame, and is 260 wide, 30 in from the
+//            left of the frame, and 415 tall. `top` is 8 because setForm
+//            already moves the frame up by FRAME_CROP (56 + 8 = 64).
 // `top`, `x` and `w` are optional: how far down and in the shown part starts,
 // and how wide it is (default: the whole frame, from the top of the box).
 const FORMS = {
   login: { h: 290, content: 290 },
   signup: { h: 312, content: 429 },
-  docs: { h: 415, content: 505, top: 90, x: 30, w: 260 },
+  docs: { h: 415, content: 505, top: 8, x: 30, w: 260 },
 };
 // The frame is made this much taller than the form's box, top and bottom,
 // and the extra is clipped away. It hides whatever the main site pins to the
