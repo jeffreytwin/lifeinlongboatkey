@@ -32,7 +32,13 @@
  * full straight away.
  *
  * Documents request (logged-in members only): under the unlocked rows sits an
- * "Email me full info" button. It opens the same small window, framing
+ * "Email me full info" link. Since Dec 9, 2026 it opens the community's page on
+ * the main site in a new tab (?fs=1&fsDocs=1), which opens the request form
+ * there. Framed in the map, the form ran inside another site's page and Wix's
+ * human check (reCAPTCHA) asked every visitor to pick pictures; on the main
+ * site it does not. The window code below is no longer used by the button.
+ *
+ * Before Dec 9, 2026 the button opened the same small window, framing
  * /map-unlock?docs=1, which shows the main site's request form for that
  * community. The framed page reports with { lbk: 'docs', source } messages
  * ('form', 'sent', 'closed', 'logged-out'). Once the form is sent the window
@@ -224,7 +230,15 @@ function unlockFrameUrl(slug, silent) {
   return `${UNLOCK_PAGE}?${p.toString()}`;
 }
 
-/** Address of the framed documents request form. */
+/** Community page on the main site, opened with its documents request form
+ *  (fsDocs=1; the page logs the visitor in first if needed). */
+function docsPageUrl(c) {
+  const slug = communitySlug(c);
+  if (!slug) return '';
+  return `${SITE}/neighborhood-homes-for-sale/${encodeURIComponent(slug)}?fs=1&fsDocs=1`;
+}
+
+/** Address of the framed documents request form (no longer used by the button). */
 function docsFrameUrl(slug) {
   const p = new URLSearchParams({ showMobileView: 'true', fs: '1', docs: '1', slug, delay: String(POPUP_DELAY) });
   return `${UNLOCK_PAGE}?${p.toString()}`;
@@ -287,9 +301,7 @@ export function costsHtml(c) {
   // Logged-in members only: never rendered while the rows are locked.
   const docs = !unlocked
     ? ''
-    : docsSent.has(slug)
-      ? '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs" disabled>Request sent</button></div>'
-      : '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs">Email me full info</button></div>';
+    : `<div class="costs-docs-wrap"><a class="detail-link detail-link-primary costs-docs" href="${escapeHtml(docsPageUrl(c))}" target="_blank" rel="noopener">Email me full info</a></div>`;
 
   return `
     <section class="detail-costs${unlocked ? ' is-unlocked' : ''}${unlocked && open ? ' is-expanded' : ''}" aria-label="Costs and rules">
@@ -311,8 +323,7 @@ export function costsHtml(c) {
  * record it: 'unlock-inline' (the login window opened and the link must not
  * navigate), 'unlock-page' (the link goes to the main site), 'more' or 'less'
  * (the unlocked rows were expanded or collapsed), 'docs' (the documents
- * request window opened), 'docs-off' (the documents button, but nothing to
- * open), or '' (nothing of ours).
+ * link, which opens the community page in a new tab), or '' (nothing of ours).
  */
 export function handleCostsClick(event, community) {
   const moreBtn = event.target.closest('.costs-more');
@@ -327,13 +338,8 @@ export function handleCostsClick(event, community) {
     moreBtn.textContent = open ? 'Show less' : 'Read more';
     return open ? 'more' : 'less';
   }
-  const docsBtn = event.target.closest('.costs-docs');
-  if (docsBtn) {
-    const slug = communitySlug(community);
-    if (docsBtn.disabled || !slug || !memberFacts || !inlineUnlockOn()) return 'docs-off';
-    openDocsWindow(community);
-    return 'docs';
-  }
+  // The link does the work (new tab on the main site); just report the click.
+  if (event.target.closest('.costs-docs')) return 'docs';
   if (!event.target.closest('.detail-costs-cta')) return '';
   if (!inlineUnlockOn()) return 'unlock-page';
   event.preventDefault();
