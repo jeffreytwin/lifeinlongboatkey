@@ -130,6 +130,10 @@ let sentTimer = null;
 // are human, and widening the window to show that check whole.
 let checkTimer = null;
 const CHECK_MS = 1500;
+// Whether Wix's human check was shown in the open documents window; counted
+// (costs_docs_check, and human_check on costs_docs_sent) to see how often
+// real visitors get it.
+let checkShown = false;
 /** Communities whose documents the visitor has asked for in this visit. */
 const docsSent = new Set();
 /** How long "Request sent" shows before the window closes. */
@@ -587,7 +591,11 @@ function onDocsMessage(e, d) {
     clearTimeout(checkTimer);
     checkTimer = setTimeout(() => {
       checkTimer = null;
-      if (overlayEl && overlayMode === 'docs' && !sentTimer) setForm('check');
+      if (overlayEl && overlayMode === 'docs' && !sentTimer) {
+        setForm('check');
+        if (!checkShown && community) track('costs_docs_check', communityParams(community));
+        checkShown = true;
+      }
     }, CHECK_MS);
   } else if (d.source === 'sent') {
     // Sent: say so here (the form's own message is cropped differently),
@@ -597,7 +605,7 @@ function onDocsMessage(e, d) {
     if (currentForm !== 'docs') setForm('docs');
     docsSent.add(overlaySlug);
     showSent();
-    if (community) track('costs_docs_sent', communityParams(community));
+    if (community) track('costs_docs_sent', { ...communityParams(community), human_check: checkShown ? 'yes' : 'no' });
     clearTimeout(sentTimer);
     sentTimer = setTimeout(() => {
       closeLoginWindow();
@@ -707,6 +715,7 @@ function closeLoginWindow() {
   sentTimer = null;
   clearTimeout(checkTimer);
   checkTimer = null;
+  checkShown = false;
   stopLoginWatch();
   overlayEl.remove();
   overlayEl = null;
