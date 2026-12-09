@@ -1185,7 +1185,7 @@ body.lightbox-open { overflow: hidden; }
 .costs-more:hover { color: var(--teal); }
 .costs-more:focus-visible { outline: 2px solid var(--teal-deep); outline-offset: 2px; }
 
-/* "Email me the documents": logged-in members only, centred at the bottom of
+/* "Email me full info": logged-in members only, centred at the bottom of
    the section (costs.js). Opens the request form over the map. */
 .costs-docs-wrap {
   display: flex;

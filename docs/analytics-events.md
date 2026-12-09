@@ -26,7 +26,7 @@ that host).
 | `costs_unlock_click` | community params | "Log in to unlock" in the details panel's Costs and rules section. Not counted as `community_page_click`. Carries `unlock_mode`: `inline` (opens the login window over the map — the default on the full map) or `page` (navigates to the community's page on www, where the login and the locked details live — the embeds, and `?unlock=page`). |
 | `costs_unlocked` | community params + `unlock_source` | The locked rows filled in on the map. `unlock_source` is `login_window` (the visitor just logged in) or `already_logged_in` (a returning member, found by the silent check on a device that has unlocked before). Fires once per page load. |
 | `costs_read_more` | community params | "Read more" under the unlocked rows (the first two rows show; this opens the other four). "Show less" does not fire. |
-| `costs_docs_click` | community params | "Email me the documents" under the unlocked rows (logged-in members only): the request form opens over the map. |
+| `costs_docs_click` | community params | "Email me full info" under the unlocked rows (logged-in members only): the request form opens over the map. |
 | `costs_docs_sent` | community params | The documents request form was sent from the map (the framed form reported it). The lead itself is recorded on the main site as "Contact Form (Map Documents)". |
 | `poster_click` | `poster_target` | Mobile embed poster tap ("Find your home in …"). |
 

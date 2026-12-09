@@ -32,7 +32,7 @@
  * full straight away.
  *
  * Documents request (logged-in members only): under the unlocked rows sits an
- * "Email me the documents" button. It opens the same small window, framing
+ * "Email me full info" button. It opens the same small window, framing
  * /map-unlock?docs=1, which shows the main site's request form for that
  * community. The framed page reports with { lbk: 'docs', source } messages
  * ('form', 'sent', 'closed', 'logged-out'). Once the form is sent the window
@@ -78,7 +78,7 @@ const FRAME_CROP = 56;
 //   signup — the email sign-up form. Its box is 429 tall over a photo
 //            background, with the fields in the top 312; showing only that
 //            part keeps the background and the empty lower half out of view.
-//   docs   — the request form ("Email me the documents"). Unlike the other
+//   docs   — the request form ("Email me full info"). Unlike the other
 //            two, this popup is not centred in the frame: Wix pins it to the
 //            top, 26 px above the frame's edge, whatever the frame's height.
 //            It is 505 tall and 280 wide; the white box inside starts 90 down
@@ -284,7 +284,7 @@ export function costsHtml(c) {
     ? ''
     : docsSent.has(slug)
       ? '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs" disabled>Request sent</button></div>'
-      : '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs">Email me the documents</button></div>';
+      : '<div class="costs-docs-wrap"><button type="button" class="detail-link detail-link-primary costs-docs">Email me full info</button></div>';
 
   return `
     <section class="detail-costs${unlocked ? ' is-unlocked' : ''}${unlocked && open ? ' is-expanded' : ''}" aria-label="Costs and rules">
@@ -549,12 +549,12 @@ function openDocsWindow(community) {
   overlayEl.className = 'costs-login-overlay';
   overlayEl.setAttribute('role', 'dialog');
   overlayEl.setAttribute('aria-modal', 'true');
-  overlayEl.setAttribute('aria-label', 'Email me the documents');
+  overlayEl.setAttribute('aria-label', 'Email me full info');
   overlayEl.innerHTML = `
     <div class="costs-login-box">
       <button type="button" class="costs-login-close" aria-label="Close">&times;</button>
       <div class="costs-login-frame">
-        <iframe title="Email me the documents"
+        <iframe title="Email me full info"
                 src="${escapeHtml(docsFrameUrl(overlaySlug))}"></iframe>
       </div>
     </div>`;

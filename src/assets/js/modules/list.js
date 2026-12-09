@@ -356,7 +356,7 @@ export function showDetail(community) {
       // isn't counted as a plain community-page click: on the full map it
       // opens the login over the map and cancels the navigation; in the
       // embeds (and with ?unlock=page) the link goes to www. "Read more"
-      // expands the unlocked rows. "Email me the documents" (logged-in
+      // expands the unlocked rows. "Email me full info" (logged-in
       // members only) opens the request form over the map.
       const costsClick = handleCostsClick(e, c);
       if (costsClick === 'unlock-inline' || costsClick === 'unlock-page') {
