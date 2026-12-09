@@ -81,10 +81,11 @@ const FRAME_CROP = 56;
 //   docs   — the request form ("Email me full info"). Unlike the other
 //            two, this popup is not centred in the frame: Wix pins it to the
 //            top, 26 px above the frame's edge, whatever the frame's height.
-//            It is 505 tall and 280 wide; the white box inside starts 90 down
+//            It is 604 tall and 280 wide; the white box inside starts 90 down
 //            (the room the popup keeps for its own close X, hidden here), so
 //            64 from the top of the frame, and is 260 wide, 30 in from the
-//            left of the frame, and 415 tall. `top` is 8 because setForm
+//            left of the frame, and 514 tall (415 before the optional note
+//            box was added on Dec 9, 2026). `top` is 8 because setForm
 //            already moves the frame up by FRAME_CROP (56 + 8 = 64).
 //   check  — the same page while Wix asks the visitor to confirm they are
 //            human (a reCAPTCHA tick box, sometimes a picture puzzle) before
@@ -96,8 +97,8 @@ const FRAME_CROP = 56;
 const FORMS = {
   login: { h: 290, content: 290 },
   signup: { h: 312, content: 429 },
-  docs: { h: 415, content: 505, top: 8, x: 30, w: 260 },
-  check: { h: 505 + FRAME_CROP, content: 505, top: -FRAME_CROP },
+  docs: { h: 514, content: 604, top: 8, x: 30, w: 260 },
+  check: { h: 604 + FRAME_CROP, content: 604, top: -FRAME_CROP },
 };
 // How long the framed page waits before it opens the popup (its ?delay), and
 // how long a form then takes to draw. The loading cover stays up for both.
