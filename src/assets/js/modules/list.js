@@ -15,6 +15,7 @@ import { state } from './state.js';
 import { hasListingLevelFilters, listingMatchesActiveFilters, isLandListing } from './matches.js';
 import { track, communityParams } from './analytics.js';
 import { costsHtml, handleCostsClick } from './costs.js';
+import { getEmbedParams } from './embed.js';
 
 /** Callback passed from main.js for list-item clicks. */
 let onListItemClick = () => {};
@@ -162,11 +163,17 @@ function listingsCtaLabel(community) {
   return n === 1 ? 'View (1) Home for Sale' : `View (${n}) Homes for Sale`;
 }
 
-/** Render a single for-sale listing card. */
-function renderListingCard(l, baseHost) {
-  const href = l.url
+/** Render a single for-sale listing card. `backSlug` (standalone map only)
+ *  is added to the link as ?mapback=<community>: listing pages are
+ *  members-only, and the main site's login form uses it so its close X brings
+ *  the visitor back to the map on this community instead of the home page. */
+function renderListingCard(l, baseHost, backSlug) {
+  let href = l.url
     ? (/^https?:/.test(l.url) ? l.url : baseHost + l.url)
     : null;
+  if (href && backSlug && href.indexOf(baseHost + '/') === 0) {
+    href += (href.indexOf('?') === -1 ? '?' : '&') + 'mapback=' + encodeURIComponent(backSlug);
+  }
   const photo = l.image
     ? `<div class="listing-card-photo"><img src="${escapeHtml(wixImageUrl(l.image, IMG_SIZES.listing))}" alt="" loading="lazy" decoding="async" /></div>`
     : '<div class="listing-card-photo listing-card-photo-empty" aria-hidden="true"></div>';
@@ -259,7 +266,12 @@ function renderListings(community) {
     heading = `${allCount} Home${allCount === 1 ? '' : 's'} for Sale`;
   }
 
-  const cards = shown.map((l) => renderListingCard(l, baseHost)).join('');
+  // The way back from a listing's login form (standalone map only; an embed's
+  // listing links return to the page hosting the embed through the referrer).
+  const backSlug = getEmbedParams().embed
+    ? null
+    : String(community.pageUrl || '').split('/').filter(Boolean).pop() || null;
+  const cards = shown.map((l) => renderListingCard(l, baseHost, backSlug)).join('');
   const cardsHtml = cards ? `<ul class="listing-grid">${cards}</ul>` : '';
   return `
     <section class="detail-listings" id="detail-listings" aria-label="Homes for sale">
