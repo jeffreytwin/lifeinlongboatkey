@@ -66,6 +66,11 @@ const ROWS_SHOWN = 2;
 // The framed login page is always requested in Wix's mobile layout (320 px
 // wide) so one frame size fits phones and desktops alike.
 const FRAME_W = 320;
+// The frame is made this much taller than the form's box, top and bottom,
+// and the extra is clipped away. It hides whatever the main site pins to the
+// edges of the frame: its phone bar, and the reCAPTCHA badge of the sign-up
+// form (the window shows the reCAPTCHA notice as text instead).
+const FRAME_CROP = 56;
 // The two forms the framed page can show, in that layout. Each is a box
 // centred in the frame: `content` is the height of the box, `h` is how much
 // of it, from the top, the window shows.
@@ -81,18 +86,19 @@ const FRAME_W = 320;
 //            64 from the top of the frame, and is 260 wide, 30 in from the
 //            left of the frame, and 415 tall. `top` is 8 because setForm
 //            already moves the frame up by FRAME_CROP (56 + 8 = 64).
+//   check  — the same page while Wix asks the visitor to confirm they are
+//            human (a reCAPTCHA tick box, sometimes a picture puzzle) before
+//            it accepts the request. The tick box is 304 wide, wider than the
+//            request form's white box, so the window shows the whole width of
+//            the frame and all of its height above the main site's phone bar.
 // `top`, `x` and `w` are optional: how far down and in the shown part starts,
 // and how wide it is (default: the whole frame, from the top of the box).
 const FORMS = {
   login: { h: 290, content: 290 },
   signup: { h: 312, content: 429 },
   docs: { h: 415, content: 505, top: 8, x: 30, w: 260 },
+  check: { h: 505 + FRAME_CROP, content: 505, top: -FRAME_CROP },
 };
-// The frame is made this much taller than the form's box, top and bottom,
-// and the extra is clipped away. It hides whatever the main site pins to the
-// edges of the frame: its phone bar, and the reCAPTCHA badge of the sign-up
-// form (the window shows the reCAPTCHA notice as text instead).
-const FRAME_CROP = 56;
 // How long the framed page waits before it opens the popup (its ?delay), and
 // how long a form then takes to draw. The loading cover stays up for both.
 const POPUP_DELAY = 500;
@@ -118,6 +124,11 @@ let currentForm = 'login';
 /** What the window over the map is for: 'login' or 'docs'. */
 let overlayMode = 'login';
 let sentTimer = null;
+// After the request form says its send button was pressed: how long to wait
+// for "sent" before taking it that Wix is asking the visitor to confirm they
+// are human, and widening the window to show that check whole.
+let checkTimer = null;
+const CHECK_MS = 1500;
 /** Communities whose documents the visitor has asked for in this visit. */
 const docsSent = new Set();
 /** How long "Request sent" shows before the window closes. */
@@ -567,9 +578,22 @@ function onDocsMessage(e, d) {
     // The form is up.
     setForm('docs');
     scheduleCoverOff(FORM_DRAW);
+  } else if (d.source === 'sending') {
+    // The send button was pressed with the form filled in. A request that
+    // goes straight through says "sent" within a second. If it does not,
+    // Wix is showing its "confirm you're human" check, which is wider than
+    // the form: show the whole frame so the visitor can tick it.
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(() => {
+      checkTimer = null;
+      if (overlayEl && overlayMode === 'docs' && !sentTimer) setForm('check');
+    }, CHECK_MS);
   } else if (d.source === 'sent') {
     // Sent: say so here (the form's own message is cropped differently),
     // then close.
+    clearTimeout(checkTimer);
+    checkTimer = null;
+    if (currentForm !== 'docs') setForm('docs');
     docsSent.add(overlaySlug);
     showSent();
     if (community) track('costs_docs_sent', communityParams(community));
@@ -680,6 +704,8 @@ function closeLoginWindow() {
   clearTimeout(formTimer);
   clearTimeout(sentTimer);
   sentTimer = null;
+  clearTimeout(checkTimer);
+  checkTimer = null;
   stopLoginWatch();
   overlayEl.remove();
   overlayEl = null;
