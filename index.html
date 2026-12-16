@@ -97,6 +97,25 @@
     </script>
   </head>
   <body>
+    <!-- ClickCease.com tracking: click-fraud monitoring for Google Ads
+         clicks that land on the map (the general ad groups point here).
+         Same tag as www.lifeinlongboatkey.com. Armed only on the canonical
+         host and only at the top level: local dev stays out of the
+         reports, and the embeds are iframes on Wix pages that already
+         carry the tag (the ad click's gclid is on the parent page there). -->
+    <script type="text/javascript">
+      if (location.hostname === 'map.lifeinlongboatkey.com' && window.top === window.self) {
+        var cc = document.createElement('script');
+        cc.async = true;
+        cc.type = 'text/javascript';
+        cc.src = 'https://www.clickcease.com/monitor/stat.js';
+        document.head.appendChild(cc);
+      }
+    </script>
+    <noscript>
+      <a href="https://www.clickcease.com" rel="nofollow"><img src="https://monitor.clickcease.com" alt="ClickCease" /></a>
+    </noscript>
+    <!-- ClickCease.com tracking -->
     <div class="app">
       <!-- Header -->
       <header class="header">
